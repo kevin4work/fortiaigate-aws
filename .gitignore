@@ -1,0 +1,22 @@
+# Sensitive files
+*.lic
+*.pem
+*.key
+**/terraform.tfvars
+
+# Container images (too large for GitHub)
+image/
+
+# Helm chart tarball
+FAIG_helm_chart-*.tar.gz
+
+# Terraform
+terraform/.terraform/
+terraform/.terraform.lock.hcl
+terraform/*.tfstate*
+terraform/*.tfplan
+terraform/tfplan
+
+# OS files
+.DS_Store
+Thumbs.db

@@ -1,0 +1,44 @@
+# -----------------------------------------------------------------------------
+# FortiAIGate on AWS — Example terraform.tfvars
+# -----------------------------------------------------------------------------
+# Copy this to terraform.tfvars and adjust values to your environment.
+# -----------------------------------------------------------------------------
+
+aws_region    = "us-west-2"
+environment   = "prod"
+
+# --- Networking ---
+vpc_cidr = "10.0.0.0/16"
+az_count = 2
+
+# --- EKS ---
+eks_cluster_version = "1.31"
+
+# --- GPU Nodes (run FortiAIGate workloads) ---
+# IMPORTANT: g5.4xlarge requires a GPU quota increase in most AWS accounts.
+# Request it early: EC2 > Limits > "Running On-Demand G and VT Instances"
+gpu_instance_type = "g5.4xlarge"  # 1x NVIDIA A10G, 16 vCPU, 64 GiB RAM
+gpu_node_count    = 1             # Single node (scale up by increasing this + licenses)
+gpu_node_min      = 1
+gpu_node_max      = 1
+
+# --- CPU Nodes (system pods) ---
+cpu_instance_type = "m5.large"
+cpu_node_count    = 1
+
+# --- FortiAIGate ---
+fortiaigate_namespace  = "fortiaigate"
+fortiaigate_image_tag  = "V8.0.1-build0031-FORTINET"
+fortiaigate_hostname   = ""       # Set to FQDN if using Route53 / custom domain
+
+# --- TLS (optional) ---
+# Leave empty to use the self-signed certificate bundled with the Helm chart.
+tls_cert_pem = ""
+tls_key_pem  = ""
+
+# --- Open WebUI (optional chat playground UI) ---
+# Set to true to deploy Open WebUI on its own ALB.
+enable_chat_ui    = false
+chat_ui_image_tag = "main"
+open_ai_key   = ""   # Get from FortiAIGate WebUI → Settings → API Keys
+base_url    = ""   # e.g. http://<fortiaigate-alb>/v1

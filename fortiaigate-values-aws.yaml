@@ -1,0 +1,302 @@
+# =============================================================================
+# FortiAIGate on AWS — Helm Values Override
+# =============================================================================
+# This file overrides default chart values for an AWS EKS deployment.
+#
+# BEFORE using this file:
+#   1. Run terraform apply to create the EKS cluster and ECR repositories
+#   2. Run scripts/load-images.sh to push container images to ECR
+#   3. Get GPU node hostnames: kubectl get nodes -l role=fortiaigate-gpu -o jsonpath='{.items[*].metadata.name}'
+#   4. Fill in the PLACEHOLDER values below
+#
+# Usage:
+#   helm install fortiaigate ./fortiaigate \
+#     --namespace fortiaigate \
+#     --create-namespace \
+#     -f fortiaigate-values-aws.yaml
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Global Configuration
+# -----------------------------------------------------------------------------
+global:
+  security:
+    allowInsecureImages: true
+
+  # CRITICAL: Map each GPU node hostname to its license file.
+  # Get hostnames with: kubectl get nodes -l role=fortiaigate-gpu -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}'
+  #
+  # Example for 1 GPU node:
+  #   licenses:
+  #     "ip-10-0-20-100.us-west-2.compute.internal": files/licenses/FAIGCNSD26000605.lic
+  licenses:
+    "ip-10-0-39-229.us-west-2.compute.internal": files/licenses/FAIGCNSD26000606.lic
+
+# -----------------------------------------------------------------------------
+# FortiAIGate Global Settings
+# -----------------------------------------------------------------------------
+fortiaigate:
+  image:
+    # ECR registry URL — replace with your actual ECR URL from terraform output
+    # Get it with: terraform output -raw ecr_registry_url
+    # Then append /fortiaigate as the path prefix
+    repository: "254020127660.dkr.ecr.us-west-2.amazonaws.com/fortiaigate"
+    tag: "V8.0.1-build0031-FORTINET"
+    pullPolicy: IfNotPresent
+
+  gpu:
+    enabled: true
+
+  # Use Recreate strategy to avoid GPU deadlock during upgrades
+  # (new Triton pod can't start until old one releases the GPU)
+  updateStrategy: Recreate
+
+  env:
+    logLevel: "INFO"
+
+# -----------------------------------------------------------------------------
+# Service Replicas & Resources
+# -----------------------------------------------------------------------------
+api:
+  replicas: 1
+  resources:
+    limits:
+      cpu: 500m
+      memory: 1Gi
+    requests:
+      cpu: 250m
+      memory: 512Mi
+
+webui:
+  replicas: 1
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 250m
+      memory: 256Mi
+
+core:
+  replicas: 1
+  env:
+    maxParallelRequests: 100
+    upstreamLlmRequestTimeout: 600
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 4Gi
+    requests:
+      cpu: 500m
+      memory: 2Gi
+
+# Triton Inference Server — requires 1 NVIDIA GPU per replica
+triton:
+  replicas: 1
+  resources:
+    limits:
+      cpu: 2000m
+      memory: 25Gi
+      gpuCount: 1
+      gpuResourceName: "nvidia.com/gpu"
+    requests:
+      cpu: 1000m
+      memory: 12Gi
+
+# Scanners — CPU-only clients connecting to Triton for inference
+scanners:
+  env:
+    maxScanChars: "5000"
+
+  defaultResources:
+    limits:
+      cpu: 2000m
+      memory: 2Gi
+    requests:
+      cpu: 1000m
+      memory: 1Gi
+
+  # Sensitive scanner needs more memory for NER model
+  sensitive:
+    replicas: 1
+    env:
+      CHUNK_SIZE: 256
+      CHUNK_OVERLAP_SIZE: 64
+    resources:
+      limits:
+        cpu: 2000m
+        memory: 10Gi
+      requests:
+        cpu: 1000m
+        memory: 6Gi
+
+  # Anonymize scanner needs more memory
+  anonymize:
+    replicas: 1
+    env:
+      CHUNK_SIZE: 256
+      CHUNK_OVERLAP_SIZE: 64
+    resources:
+      limits:
+        cpu: 2000m
+        memory: 15Gi
+      requests:
+        cpu: 1000m
+        memory: 6Gi
+
+  language:
+    replicas: 1
+  code:
+    replicas: 1
+  promptinjection:
+    replicas: 1
+    env:
+      CHUNK_SIZE: "512"
+      CHUNK_OVERLAP_SIZE: "256"
+  toxicity:
+    replicas: 1
+    env:
+      CHUNK_SIZE: "512"
+      CHUNK_OVERLAP_SIZE: "256"
+  deanonymize:
+    replicas: 1
+  customrule:
+    replicas: 1
+
+license_manager:
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 250m
+      memory: 256Mi
+
+logd:
+  replicas: 1
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 250m
+      memory: 256Mi
+
+# -----------------------------------------------------------------------------
+# Storage — bind to pre-created EFS PV
+# -----------------------------------------------------------------------------
+storage:
+  size: 16Gi
+  storageClass: "efs-sc"
+  existingPvName: ""   # Let PVC bind dynamically to any available efs-sc PV
+
+# -----------------------------------------------------------------------------
+# Ingress — AWS ALB
+# -----------------------------------------------------------------------------
+ingress:
+  className: "alb"
+  # Set to your FQDN if using Route53, or leave empty for IP-based access
+  host: ""   # e.g. "fortiaigate.example.com"
+  annotations:
+    # ALB will be internet-facing
+    alb.ingress.kubernetes.io/scheme: "internet-facing"
+    alb.ingress.kubernetes.io/target-type: "ip"
+    # Use HTTP (no ACM cert configured) — switch to HTTPS once cert is available
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+    # Backend uses TLS (FortiAIGate self-signed certs)
+    alb.ingress.kubernetes.io/backend-protocol: "HTTPS"
+    alb.ingress.kubernetes.io/healthcheck-protocol: "HTTPS"
+    # ALB ingress group — allows sharing the same ALB with other ingress resources
+    # (e.g., ChatGPT-Next-Web when enable_chat_ui = true)
+    alb.ingress.kubernetes.io/group.name: "fortiaigate"
+    alb.ingress.kubernetes.io/group.order: "10"
+
+# -----------------------------------------------------------------------------
+# TLS Configuration
+# -----------------------------------------------------------------------------
+tls:
+  enabled: true
+  mountPath: "/etc/tls"
+  # Uses default self-signed certs bundled with the chart.
+  # For production, replace with your own certificates:
+  # cert: files/certificate/your-cert.crt
+  # key: files/certificate/your-key.key
+
+# -----------------------------------------------------------------------------
+# PostgreSQL (bundled via Bitnami subchart)
+# -----------------------------------------------------------------------------
+postgresql:
+  enabled: true
+  auth:
+    username: "fortiaigate_postgres_user"
+    database: "fortiaigate_db"
+  tls:
+    enabled: true
+    certificatesSecret: "fortiaigate-tls-secret"
+    certFilename: "tls.crt"
+    certKeyFilename: "tls.key"
+    preferServerCiphers: true
+  volumePermissions:
+    enabled: true
+    image:
+      registry: docker.io
+      repository: bitnamilegacy/os-shell
+      tag: 12-debian-12-r50
+  primary:
+    persistence:
+      enabled: true
+      size: 16Gi
+      storageClass: "efs-sc"
+      existingClaim: ""
+      accessModes: ["ReadWriteMany"]
+    # Tolerate GPU node taint (PostgreSQL is pinned to GPU node via nodeAffinity from license mapping)
+    tolerations:
+      - key: "nvidia.com/gpu"
+        operator: "Exists"
+        effect: "NoSchedule"
+    resources:
+      limits:
+        cpu: 1000m
+        memory: 4Gi
+      requests:
+        cpu: 500m
+        memory: 1Gi
+    service:
+      type: ClusterIP
+      port: 5432
+
+# -----------------------------------------------------------------------------
+# Redis (bundled via Bitnami subchart)
+# -----------------------------------------------------------------------------
+redis:
+  enabled: true
+  architecture: standalone
+  tls:
+    enabled: true
+    existingSecret: "fortiaigate-tls-secret"
+    certFilename: "tls.crt"
+    certKeyFilename: "tls.key"
+    certCAFilename: "tls.crt"
+    authClients: false
+  master:
+    persistence:
+      enabled: true
+      size: 4Gi
+      storageClass: "efs-sc"
+      existingClaim: ""
+      accessModes: ["ReadWriteMany"]
+    # Tolerate GPU node taint
+    tolerations:
+      - key: "nvidia.com/gpu"
+        operator: "Exists"
+        effect: "NoSchedule"
+    resources:
+      limits:
+        cpu: 1000m
+        memory: 2Gi
+      requests:
+        cpu: 250m
+        memory: 512Mi
+    service:
+      type: ClusterIP
+      port: 6379

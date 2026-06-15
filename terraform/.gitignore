@@ -1,0 +1,18 @@
+# Terraform state and working files
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.backup
+*.tfplan
+tfplan
+crash.log
+
+# Sensitive files
+terraform.tfvars
+*.pem
+*.key
+*.lic
+
+# OS files
+.DS_Store
+Thumbs.db
