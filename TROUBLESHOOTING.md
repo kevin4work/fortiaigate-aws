@@ -580,7 +580,7 @@ kubectl get nodes -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}'
 kubectl get nodes -l role=fortiaigate-gpu -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}'
 
 # Compare with what's in values
-grep -A5 "licenses:" fortiaigate-values-aws.yaml
+grep -A5 "licenses:" fortiaigate-values-aws.local.yaml
 
 # Hostnames must match EXACTLY
 ```
@@ -905,13 +905,13 @@ kubectl get secret fortiaigate-tls-secret -n fortiaigate -o jsonpath='{.data.tls
 ### Using custom certificates
 
 1. Place cert and key in `fortiaigate/files/certificate/`
-2. Update `fortiaigate-values-aws.yaml`:
+2. Update `fortiaigate-values-aws.local.yaml`:
 ```yaml
 tls:
   cert: files/certificate/your-cert.crt
   key: files/certificate/your-key.key
 ```
-3. `helm upgrade fortiaigate ./fortiaigate -n fortiaigate -f fortiaigate-values-aws.yaml`
+3. `helm upgrade fortiaigate ./fortiaigate -n fortiaigate -f fortiaigate-values-aws.local.yaml`
 
 ---
 
@@ -954,7 +954,7 @@ kubectl get pod -n fortiaigate <pod-name> -o yaml | grep -A5 lastState
 | Anonymize scanner | 15 Gi | 20 Gi |
 | Core | 4 Gi | 8 Gi |
 
-Edit `fortiaigate-values-aws.yaml` and `helm upgrade`.
+Edit `fortiaigate-values-aws.local.yaml` and `helm upgrade`.
 
 ### Node under memory pressure
 
@@ -1034,7 +1034,7 @@ helm uninstall fortiaigate -n fortiaigate
 kubectl delete pvc -n fortiaigate --all
 
 # Reinstall
-helm install fortiaigate ./fortiaigate -n fortiaigate -f fortiaigate-values-aws.yaml --timeout 15m
+helm install fortiaigate ./fortiaigate -n fortiaigate -f fortiaigate-values-aws.local.yaml --timeout 15m
 ```
 
 ---

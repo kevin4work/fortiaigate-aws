@@ -170,8 +170,9 @@ FortiAIGate/
 │           └── licenses/
 │               ├── FAIGCNSD26000605.lic          # downloaded from FortiCloud
 │               └── FAIGCNSD26000606.lic          # downloaded from FortiCloud
-├── terraform/                                    # Terraform code (created in this guide)
-└── fortiaigate-values-aws.yaml                   # Helm values override
+├── terraform/                                    # Terraform code
+├── fortiaigate-values-aws.yaml                   # Helm values template (placeholders)
+└── fortiaigate-values-aws.local.yaml             # Your local values (gitignored)
 ```
 
 ---
@@ -242,7 +243,15 @@ FortiAIGate/aws/
 ├── image/                         # Container image tarballs
 ├── fortiaigate/                   # Helm chart
 │   └── files/licenses/            # License files (downloaded from FortiCloud)
-└── fortiaigate-values-aws.yaml    # Helm values override for AWS
+├── fortiaigate-values-aws.yaml         # Helm values template (committed, placeholders)
+└── fortiaigate-values-aws.local.yaml   # Your local values (gitignored, real values)
+```
+
+> **Two values files:** `fortiaigate-values-aws.yaml` is a template with placeholders (safe to commit). Copy it to `fortiaigate-values-aws.local.yaml` and fill in your real values — this file is gitignored and used for actual `helm install/upgrade` commands.
+
+```bash
+cp fortiaigate-values-aws.yaml fortiaigate-values-aws.local.yaml
+# Edit fortiaigate-values-aws.local.yaml with your real values
 ```
 
 ---
@@ -472,7 +481,7 @@ ip-10-0-20-100.us-west-2.compute.internal
 
 ## 10. Step 6 — Configure Helm Values
 
-Edit `FortiAIGate/aws/fortiaigate-values-aws.yaml` and replace all `PLACEHOLDER` values:
+Edit `FortiAIGate/aws/fortiaigate-values-aws.local.yaml` and replace all `<PLACEHOLDER>` values:
 
 ### 10.1 Set License-to-Node Mapping
 
@@ -545,7 +554,7 @@ This downloads the PostgreSQL and Redis sub-charts.
 helm install fortiaigate ./fortiaigate \
   --namespace fortiaigate \
   --create-namespace \
-  -f fortiaigate-values-aws.yaml \
+  -f fortiaigate-values-aws.local.yaml \
   --timeout 15m
 ```
 
@@ -725,7 +734,7 @@ http://${ALB_HOST}/v1/chat/completions
 
 2. **Validate the certificate** by adding the CNAME record to your Route53 hosted zone.
 
-3. **Update Helm values** (`fortiaigate-values-aws.yaml`):
+3. **Update Helm values** (`fortiaigate-values-aws.local.yaml`):
    ```yaml
    ingress:
      host: "fortiaigate.example.com"
@@ -744,7 +753,7 @@ http://${ALB_HOST}/v1/chat/completions
    ```bash
    helm upgrade fortiaigate ./fortiaigate \
      --namespace fortiaigate \
-     -f fortiaigate-values-aws.yaml
+     -f fortiaigate-values-aws.local.yaml
    ```
 
 ### 14.2 Configure Upstream LLM Providers
@@ -778,7 +787,7 @@ kubectl logs -n fortiaigate deployment/scanner-promptinjection -f
 
 **Scale scanners** (e.g., increase prompt injection scanner replicas):
 ```yaml
-# In fortiaigate-values-aws.yaml
+# In fortiaigate-values-aws.local.yaml
 scanners:
   promptinjection:
     replicas: 3
@@ -792,7 +801,7 @@ gpu_node_count = 2
 gpu_node_max   = 3
 ```
 
-Then add the new GPU node's hostname and license file to `global.licenses` in `fortiaigate-values-aws.yaml`, and increase component replicas as needed.
+Then add the new GPU node's hostname and license file to `global.licenses` in `fortiaigate-values-aws.local.yaml`, and increase component replicas as needed.
 
 ### 15.3 Upgrading FortiAIGate
 
@@ -800,13 +809,13 @@ Then add the new GPU node's hostname and license file to `global.licenses` in `f
 # Push new images to ECR
 bash scripts/load-images.sh
 
-# Update image tag in fortiaigate-values-aws.yaml
+# Update image tag in fortiaigate-values-aws.local.yaml
 # fortiaigate.image.tag: "V8.0.2-build0001-FORTINET"
 
 # Upgrade
 helm upgrade fortiaigate ./fortiaigate \
   --namespace fortiaigate \
-  -f fortiaigate-values-aws.yaml
+  -f fortiaigate-values-aws.local.yaml
 ```
 
 > **Note:** The `updateStrategy` is set to `Recreate` in the AWS values file. This means there will be brief downtime during upgrades, but it prevents GPU deadlock where a new Triton pod can't start because the old pod still holds the GPU.
@@ -980,7 +989,8 @@ rm -rf terraform/.terraform terraform/.terraform.lock.hcl terraform/tfplan
 | File | Purpose | Edit Before Deploy? |
 |------|---------|:-------------------:|
 | `terraform/terraform.tfvars` | Infrastructure variables | Yes |
-| `fortiaigate-values-aws.yaml` | Helm values | Yes |
+| `fortiaigate-values-aws.yaml` | Helm values template (placeholders) | No |
+| `fortiaigate-values-aws.local.yaml` | Your local Helm values (gitignored) | Yes |
 | `terraform/scripts/load-images.sh` | Image push script (crane) | No |
 
 ---
