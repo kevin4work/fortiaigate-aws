@@ -3,6 +3,7 @@
 *.pem
 *.key
 **/terraform.tfvars
+*.local.yaml
 
 # Container images (too large for GitHub)
 image/
