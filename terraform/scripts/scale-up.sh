@@ -19,8 +19,12 @@ export AWS_PROFILE=${AWS_PROFILE:-fortinet-admin}
 REGION="us-west-2"
 CLUSTER="fortiaigate-prod"
 NAMESPACE="fortiaigate"
-VALUES_FILE="../fortiaigate-values-aws.local.yaml"
-LICENSE_DIR="../fortiaigate/files/licenses"
+
+# Resolve paths relative to this script's location (terraform/scripts/)
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
+VALUES_FILE="$PROJECT_DIR/fortiaigate-values-aws.local.yaml"
+CHART_DIR="$PROJECT_DIR/fortiaigate"
 LIC1="FAIGCNSD26000605.lic"
 LIC2="FAIGCNSD26000606.lic"
 
@@ -66,22 +70,23 @@ done
 # ---- Step 3: Determine which license to use ----
 echo ""
 echo "[3/6] Selecting license..."
-CURRENT_LIC=$(grep -oP '(?<=licenses/)\S+\.lic' "$VALUES_FILE" | head -1 || true)
+# Extract current license filename (portable — no Perl regex)
+CURRENT_LIC=$(sed -n 's|.*files/licenses/\(FAIG[^"]*\.lic\).*|\1|p' "$VALUES_FILE" | head -1 || true)
 if [[ "$CURRENT_LIC" == "$LIC1" ]]; then
   NEW_LIC="$LIC2"
 else
   NEW_LIC="$LIC1"
 fi
-echo "  Current: $CURRENT_LIC"
+echo "  Current: ${CURRENT_LIC:-none}"
 echo "  Switching to: $NEW_LIC"
 
 # ---- Step 4: Update Helm values ----
 echo ""
 echo "[4/6] Updating Helm values..."
-# Update hostname
-sed -i '' "s|\"ip-[0-9.-]*\.us-west-2\.compute\.internal\"|\"${GPU_NODE}\"|" "$VALUES_FILE"
-# Update license file
-sed -i '' "s|files/licenses/${LIC1}|files/licenses/${NEW_LIC}|; s|files/licenses/${LIC2}|files/licenses/${NEW_LIC}|" "$VALUES_FILE"
+# Update GPU node hostname (matches any ip-xxx hostname pattern)
+sed -i '' "s|\"ip-[0-9a-zA-Z.-]*\.compute\.internal\"|\"${GPU_NODE}\"|" "$VALUES_FILE"
+# Update license file (replace whichever license is currently set)
+sed -i '' "s|files/licenses/${LIC1}|files/licenses/${NEW_LIC}|g; s|files/licenses/${LIC2}|files/licenses/${NEW_LIC}|g" "$VALUES_FILE"
 echo "  ✓ Hostname: $GPU_NODE"
 echo "  ✓ License:  $NEW_LIC"
 
@@ -90,11 +95,13 @@ echo ""
 echo "[5/6] Running helm upgrade..."
 # Delete license secret to force fresh registration with new license
 kubectl delete secret -n "$NAMESPACE" fortiaigate-license-manager 2>/dev/null || true
-# Delete PostgreSQL StatefulSet to clear old hostname affinity
+# Delete StatefulSets to clear stale hostname affinity from old nodes
 kubectl delete statefulset -n "$NAMESPACE" fortiaigate-postgresql --cascade=orphan 2>/dev/null || true
+kubectl delete statefulset -n "$NAMESPACE" fortiaigate-redis-master --cascade=orphan 2>/dev/null || true
 kubectl delete pod -n "$NAMESPACE" fortiaigate-postgresql-0 --force --grace-period=0 2>/dev/null || true
+kubectl delete pod -n "$NAMESPACE" fortiaigate-redis-master-0 --force --grace-period=0 2>/dev/null || true
 
-helm upgrade fortiaigate ../fortiaigate --namespace "$NAMESPACE" -f "$VALUES_FILE" --timeout 10m 2>&1 | tail -1
+helm upgrade fortiaigate "$CHART_DIR" --namespace "$NAMESPACE" -f "$VALUES_FILE" --timeout 10m 2>&1 | tail -1
 echo "  ✓ Helm upgrade complete"
 
 # ---- Step 6: Wait for all pods ----
