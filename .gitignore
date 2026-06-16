@@ -5,6 +5,12 @@
 **/terraform.tfvars
 *.local.yaml
 
+# Personal notes (not for repo)
+K8S_SCHEDULING.md
+
+# Benchmark results
+tests/results/
+
 # Container images (too large for GitHub)
 image/
 

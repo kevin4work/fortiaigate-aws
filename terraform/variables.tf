@@ -75,6 +75,22 @@ variable "cpu_node_count" {
 }
 
 # -----------------------------------------------------------------------------
+# CPU Benchmark Node Groups (for performance testing without GPU)
+# -----------------------------------------------------------------------------
+
+variable "enable_cpu_bench_8x" {
+  description = "Enable c8i-flex.8xlarge benchmark node group (32 vCPU, 64 GiB)"
+  type        = bool
+  default     = false
+}
+
+variable "enable_cpu_bench_12x" {
+  description = "Enable c8i-flex.12xlarge benchmark node group (48 vCPU, 96 GiB)"
+  type        = bool
+  default     = false
+}
+
+# -----------------------------------------------------------------------------
 # Networking
 # -----------------------------------------------------------------------------
 
